@@ -27,6 +27,7 @@ canvas{width:100%;height:48px;display:block;margin-top:8px}
 .pads{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .pads button{min-height:68px;border-bottom:5px solid var(--blue);overflow:hidden;overflow-wrap:anywhere;padding:4px;font-size:14px}
 .pads button:nth-child(even){border-bottom-color:var(--red)}.pads button:active{transform:translateY(2px)}
+.pads button.playing{background:#16814d;color:#fff;border-color:#0b6138;box-shadow:0 0 0 3px #27ce7970}.pads button.playing::after{content:'  ■ Sonando';font-size:12px;display:block;margin-top:3px}
 ol{padding:0;margin:0;list-style:none}li{display:flex;gap:4px;margin-top:6px}li button:first-child{flex:1;text-align:left;min-width:0;overflow-wrap:anywhere}
 .file input{position:absolute;opacity:0;width:1px;height:1px}
 .wide{grid-column:1/-1}.mix{position:sticky;bottom:env(safe-area-inset-bottom,0px);z-index:2;box-shadow:0 -4px 14px #0004}
@@ -54,7 +55,7 @@ button,.file{touch-action:manipulation;-webkit-user-select:none;user-select:none
 <script>
 const $=i=>document.getElementById(i);
 const tracks=[{n:'Himno Nacional de Panamá',u:'audio/himno.mp3'},{n:'Marcha de graduación (Aida)',u:'audio/marcha.mp3'},{n:'Felicidades Promoción 2026',u:'audio/felicidades.mp3'},{n:'Cincuenta y Tres Sueños',u:'audio/53-suenos-1.mp3'},{n:'Cincuenta y Tres Sueños (versión 2)',u:'audio/53-suenos-2.mp3'},{n:'El Jiral se gradúa',u:'audio/jiral-gradua-1.mp3'},{n:'El Jiral se gradúa (versión 2)',u:'audio/jiral-gradua-2.mp3'},{n:'Somos El Jiral',u:'audio/somos-el-jiral.mp3'},{n:'¡Lo logramos!',u:'audio/lo-logramos.mp3'},{n:'Ese es mi hijo',u:'audio/ese-es-mi-hijo.mp3'},{n:'Dale que Dale, El Jiral',u:'audio/Dale%20que%20Dale%2C%20El%20Jiral.mp3'},{n:'Qué xopá, promoción',u:'audio/Qu%C3%A9%20xop%C3%A1%2C%20promoci%C3%B3n.mp3'},{n:'¡Prenda la Plena!',u:'audio/%C2%A1Prenda%20la%20Plena%21.mp3'}];
-let C,bus,duck,talkGain,mv,sv,master,noise,ducks=0,anim;
+let C,bus,duck,talkGain,mv,sv,master,noise,ducks=0,anim,activePadGain;
 const bands=[['Bajos','lowshelf',200],['Medios','peaking',1000],['Agudos','highshelf',4000]];
 const fm=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
 function deck(id){const el=$(id),au=new Audio(),d={au,el,vals:[0,0,0],kill:[0,0,0],eq:null,t:null};
@@ -111,7 +112,7 @@ const add=(s,l,f)=>{const b=document.createElement('button');b.textContent=s;b.a
 decks.forEach((d,j)=>{const id='AB'[j];add(id,'Cargar en plato '+id,()=>{if(!d.au.paused){$('msg').textContent='Pausa el plato '+id+' antes de cambiar su canción.';return}$('msg').textContent='';d.load(t)});if(d.t===t)li.lastChild.className='c'+id});
 add('↑','Subir',()=>{if(i){[tracks[i-1],tracks[i]]=[tracks[i],tracks[i-1]];render()}});
 add('✕','Quitar',()=>{tracks.splice(i,1);render()});$('list').append(li)})}
-function env(t,len,v){const g=C.createGain();g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(v,t+.01);g.gain.setValueAtTime(v,t+len*.6);g.gain.exponentialRampToValueAtTime(.001,t+len);g.connect(sv);return g}
+function env(t,len,v){const g=C.createGain();g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(v,t+.01);g.gain.setValueAtTime(v,t+len*.6);g.gain.exponentialRampToValueAtTime(.001,t+len);g.connect(activePadGain||sv);return g}
 function tone(type,f1,f2,t,len,v){const o=C.createOscillator();o.type=type;o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(f2,t+len);o.connect(env(t,len,v));o.start(t);o.stop(t+len)}
 function hiss(t,len,v,type,f,f2){const s=C.createBufferSource(),q=C.createBiquadFilter();s.buffer=noise;q.type=type;q.frequency.setValueAtTime(f,t);if(f2)q.frequency.exponentialRampToValueAtTime(f2,t+len);s.connect(q);q.connect(env(t,len,v));s.start(t);s.stop(t+len)}
 const fx=[
@@ -128,11 +129,11 @@ const fx=[
 ['🥁 Llamada al escenario',t=>{for(let i=0;i<7;i++){hiss(t+i*.17,.09,.17+i*.025,'bandpass',1100);tone('sine',150,65,t+i*.17,.13,.25)}tone('sine',220,65,t+1.22,.45,.55);return 1.7}],
 ['👏 Aplauso corto',t=>{for(let i=0;i<65;i++)hiss(t+Math.random()*.95,.035,.17,'bandpass',1000+Math.random()*1700);return 1.05}],
 ['✨ Logro El Jiral',t=>{[[0,523],[.16,659],[.32,784],[.52,1047]].forEach(([d,f])=>{tone('triangle',f,f,t+d,.45,.35);tone('sine',f*1.5,f*1.5,t+d,.4,.14)});return 1.1}]];
-function hit(play){init();const len=play(C.currentTime+.02);if($('duck').checked){ducks++;duck.gain.setTargetAtTime(.3,C.currentTime,.05);setTimeout(()=>{if(!--ducks)duck.gain.setTargetAtTime(1,C.currentTime,.2)},len*1000)}}
+function hit(p){init();if(p.stop){p.stop();return}const gain=C.createGain();gain.connect(sv);activePadGain=gain;let result;try{result=p.play(C.currentTime+.02)}finally{activePadGain=null}const len=typeof result==='number'?result:result.duration;let done=false;const b=p.button;b.classList.add('playing');b.setAttribute('aria-pressed','true');const lowered=$('duck').checked;if(lowered){ducks++;duck.gain.setTargetAtTime(.3,C.currentTime,.05)}const finish=()=>{if(done)return;done=true;clearTimeout(timer);gain.gain.setTargetAtTime(0,C.currentTime,.008);if(typeof result==='object'&&result.stop)result.stop();b.classList.remove('playing');b.setAttribute('aria-pressed','false');p.stop=null;if(lowered&&!--ducks)duck.gain.setTargetAtTime(1,C.currentTime,.2)};p.stop=finish;const timer=setTimeout(finish,(len+.03)*1000)}
 const pads=[];
-function pad(n,play){pads.push(play);const b=document.createElement('button');b.textContent=n;b.onclick=()=>hit(play);$('pads').append(b)}
+function pad(n,play){const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',n);const p={play,button:b,stop:null};pads.push(p);b.onclick=()=>hit(p);$('pads').append(b)}
 fx.forEach(f=>pad(...f));
-$('sf').onchange=async e=>{init();for(const f of [...e.target.files]){try{const buf=await C.decodeAudioData(await f.arrayBuffer());pad(f.name.replace(/\.[^.]+$/,''),t=>{const s=C.createBufferSource();s.buffer=buf;s.connect(sv);s.start(t);return buf.duration})}catch{$('msg').textContent='No se pudo leer '+f.name}}e.target.value=''};
+$('sf').onchange=async e=>{init();for(const f of [...e.target.files]){try{const buf=await C.decodeAudioData(await f.arrayBuffer());pad(f.name.replace(/\.[^.]+$/,''),t=>{const s=C.createBufferSource();s.buffer=buf;s.connect(activePadGain);s.start(t);return {duration:buf.duration,stop:()=>{try{s.stop()}catch{}}}})}catch{$('msg').textContent='No se pudo leer '+f.name}}e.target.value=''};
 const samplesFolder='https://api.github.com/repos/profesorsamuel/ejerciciosamuel/contents/dj/samples';
 const loadedSamples=new Set();
 let samplesChecking=false,lastSamplesCheck=0;
@@ -150,7 +151,7 @@ async function refreshSamples(force=false){
         const sound=await fetch('samples/'+encodeURIComponent(file.name),{cache:'no-store'});
         if(!sound.ok)throw Error('HTTP '+sound.status);
         init();const buf=await C.decodeAudioData(await sound.arrayBuffer());
-        pad(file.name.replace(/\.[^.]+$/,''),t=>{const s=C.createBufferSource();s.buffer=buf;s.connect(sv);s.start(t);return buf.duration});
+        pad(file.name.replace(/\.[^.]+$/,''),t=>{const s=C.createBufferSource();s.buffer=buf;s.connect(activePadGain);s.start(t);return {duration:buf.duration,stop:()=>{try{s.stop()}catch{}}}});
         loadedSamples.add(file.name);added++;
       }catch{ $('sampleMsg').textContent='No se pudo cargar '+file.name; }
     }
