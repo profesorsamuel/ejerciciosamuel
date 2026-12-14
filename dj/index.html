@@ -48,7 +48,7 @@ button,.file{touch-action:manipulation;-webkit-user-select:none;user-select:none
 <section><h2>Ponches y samples</h2><div class="pads" id="pads"></div>
 <div class="row"><label for="svol">Volumen</label><input type="range" id="svol" min="0" max="1.5" step=".01" value=".9"></div>
 <div class="row"><label><input type="checkbox" id="duck" checked> Bajar la música mientras suena un ponche</label></div>
-<div class="row"><label class="file">Agregar mis ponches<input type="file" id="sf" accept="audio/*" multiple></label></div></section>
+<div class="row"><label class="file">Agregar mis ponches<input type="file" id="sf" accept="audio/*" multiple></label><button id="refreshSamples" type="button">Actualizar samples</button><span id="sampleMsg" role="status"></span></div><p>Para que permanezcan disponibles, sube archivos MP3, WAV, OGG o M4A a <strong>dj/samples</strong> en el repositorio. Los nuevos sonidos aparecen automáticamente.</p></section>
 <section><h2>Lista <span id="count"></span></h2><p style="margin:0">Haz clic en una canción para ponerla. Azul: está en el plato A. Rojo: está en el plato B.</p><ol id="list"></ol><div class="row"><label class="file">Agregar canciones<input type="file" id="mf" accept="audio/*" multiple></label><button id="refresh" type="button">Actualizar carpeta</button><span id="msg" role="status"></span></div></section>
 </main>
 <script>
@@ -133,6 +133,33 @@ const pads=[];
 function pad(n,play){pads.push(play);const b=document.createElement('button');b.textContent=n;b.onclick=()=>hit(play);$('pads').append(b)}
 fx.forEach(f=>pad(...f));
 $('sf').onchange=async e=>{init();for(const f of [...e.target.files]){try{const buf=await C.decodeAudioData(await f.arrayBuffer());pad(f.name.replace(/\.[^.]+$/,''),t=>{const s=C.createBufferSource();s.buffer=buf;s.connect(sv);s.start(t);return buf.duration})}catch{$('msg').textContent='No se pudo leer '+f.name}}e.target.value=''};
+const samplesFolder='https://api.github.com/repos/profesorsamuel/ejerciciosamuel/contents/dj/samples';
+const loadedSamples=new Set();
+let samplesChecking=false,lastSamplesCheck=0;
+async function refreshSamples(force=false){
+  if(samplesChecking||(!force&&Date.now()-lastSamplesCheck<600000))return;
+  samplesChecking=true;$('refreshSamples').disabled=true;$('sampleMsg').textContent='Buscando samples…';
+  try{
+    const response=await fetch(samplesFolder+'?ref=main&t='+Date.now(),{cache:'no-store',headers:{Accept:'application/vnd.github+json'}});
+    if(!response.ok)throw Error('HTTP '+response.status);
+    const files=await response.json();if(!Array.isArray(files))throw Error('Respuesta inesperada');
+    let added=0;
+    for(const file of files){
+      if(file.type!=='file'||!(/\.(mp3|wav|ogg|m4a)$/i).test(file.name)||loadedSamples.has(file.name))continue;
+      try{
+        const sound=await fetch('samples/'+encodeURIComponent(file.name),{cache:'no-store'});
+        if(!sound.ok)throw Error('HTTP '+sound.status);
+        init();const buf=await C.decodeAudioData(await sound.arrayBuffer());
+        pad(file.name.replace(/\.[^.]+$/,''),t=>{const s=C.createBufferSource();s.buffer=buf;s.connect(sv);s.start(t);return buf.duration});
+        loadedSamples.add(file.name);added++;
+      }catch{ $('sampleMsg').textContent='No se pudo cargar '+file.name; }
+    }
+    lastSamplesCheck=Date.now();
+    if(!$('sampleMsg').textContent.startsWith('No se pudo cargar'))$('sampleMsg').textContent=added?added+' sample'+(added===1?' nuevo':'s nuevos'):'Samples actualizados';
+  }catch{$('sampleMsg').textContent='No se pudo consultar dj/samples. Intenta actualizar.'}
+  finally{samplesChecking=false;$('refreshSamples').disabled=false}
+}
+$('refreshSamples').onclick=()=>refreshSamples(true);
 $('mf').onchange=e=>{for(const f of e.target.files)tracks.push({n:f.name.replace(/\.[^.]+$/,''),u:URL.createObjectURL(f)});e.target.value='';render()};
 const audioFolder='https://api.github.com/repos/profesorsamuel/ejerciciosamuel/contents/dj/audio';
 let lastCheck=0,checking=false;
@@ -161,8 +188,9 @@ async function refreshFolder(force=false){
   }finally{checking=false;$('refresh').disabled=false}
 }
 $('refresh').onclick=()=>refreshFolder(true);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshFolder()});
-window.addEventListener('focus',()=>refreshFolder());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshFolder();refreshSamples()}});
+window.addEventListener('focus',()=>{refreshFolder();refreshSamples()});
+setInterval(()=>{if(!document.hidden)refreshSamples()},600000);
 addEventListener('keydown',e=>{if(/INPUT|SELECT|BUTTON/.test(e.target.tagName)||e.repeat)return;const k=e.key.toLowerCase();if(k=='q')A.el.querySelector('.play').click();else if(k=='p')B.el.querySelector('.play').click();else if(+k&&pads[k-1])hit(pads[k-1])});
-A.load(tracks[0]);B.load(tracks[1]);render();refreshFolder();
+A.load(tracks[0]);B.load(tracks[1]);render();refreshFolder();refreshSamples();
 </script></body></html>
