@@ -1,7 +1,7 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Consola DJ</title>
-<meta name="claude:search" content="Consola de DJ para poner música con dos platos con mezclador, lista de hasta 20 canciones, ecualizador de bajos, medios y agudos, y botones de efectos o ponches que suenan encima de la música. Incluye un reproductor con plato giratorio.">
+<meta name="claude:search" content="Consola de DJ para poner música con dos platos con mezclador, lista de canciones de la carpeta dj/audio, ecualizador de bajos, medios y agudos, y botones de efectos o ponches que suenan encima de la música. Incluye un reproductor con plato giratorio.">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#e6e9f0;--panel:#fff;--ink:#141c33;--mute:#59627a;--line:#c9cfdd;--red:#d21034;--blue:#0a4a9e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -48,7 +48,7 @@ button,.file{touch-action:manipulation;-webkit-user-select:none;user-select:none
 <div class="row"><label for="svol">Volumen</label><input type="range" id="svol" min="0" max="1.5" step=".01" value=".9"></div>
 <div class="row"><label><input type="checkbox" id="duck" checked> Bajar la música mientras suena un ponche</label></div>
 <div class="row"><label class="file">Agregar mis ponches<input type="file" id="sf" accept="audio/*" multiple></label></div></section>
-<section><h2>Lista <span id="count"></span></h2><p style="margin:0">Haz clic en una canción para ponerla. Azul: está en el plato A. Rojo: está en el plato B.</p><ol id="list"></ol><div class="row"><label class="file">Agregar canciones<input type="file" id="mf" accept="audio/*" multiple></label><span id="msg" role="status"></span></div></section>
+<section><h2>Lista <span id="count"></span></h2><p style="margin:0">Haz clic en una canción para ponerla. Azul: está en el plato A. Rojo: está en el plato B.</p><ol id="list"></ol><div class="row"><label class="file">Agregar canciones<input type="file" id="mf" accept="audio/*" multiple></label><button id="refresh" type="button">Actualizar carpeta</button><span id="msg" role="status"></span></div></section>
 </main>
 <script>
 const $=i=>document.getElementById(i);
@@ -100,7 +100,7 @@ if(decks.every(d=>d.au.paused)){clearTimeout(anim);const d=decks[side];$('x').va
 const out=decks[side].au.paused?1-side:side;if(decks[out].t===t&&!decks[out].au.paused){mix(out);return}
 const into=1-out;decks[into].au.pause();decks[into].load(t);mix(into)}
 $('vol').oninput=e=>{if(C)mv.gain.value=+e.target.value};$('svol').oninput=e=>{if(C)sv.gain.value=+e.target.value};
-function render(){$('count').textContent=tracks.length+' de 20';$('list').textContent='';
+function render(){$('count').textContent=tracks.length+' canciones';$('list').textContent='';
 tracks.forEach((t,i)=>{const li=document.createElement('li'),n=document.createElement('button');n.className='song'+(A.t===t?' inA':'')+(B.t===t?' inB':'');n.textContent='▶ '+(i+1)+'. '+t.n;n.onclick=()=>pick(t);li.append(n);
 const add=(s,l,f)=>{const b=document.createElement('button');b.textContent=s;b.ariaLabel=l;b.onclick=f;li.append(b)};
 decks.forEach((d,j)=>{const id='AB'[j];add(id,'Cargar en plato '+id,()=>{if(!d.au.paused){$('msg').textContent='Pausa el plato '+id+' antes de cambiar su canción.';return}$('msg').textContent='';d.load(t)});if(d.t===t)li.lastChild.className='c'+id});
@@ -123,7 +123,36 @@ const pads=[];
 function pad(n,play){pads.push(play);const b=document.createElement('button');b.textContent=n;b.onclick=()=>hit(play);$('pads').append(b)}
 fx.forEach(f=>pad(...f));
 $('sf').onchange=async e=>{init();for(const f of [...e.target.files]){try{const buf=await C.decodeAudioData(await f.arrayBuffer());pad(f.name.replace(/\.[^.]+$/,''),t=>{const s=C.createBufferSource();s.buffer=buf;s.connect(sv);s.start(t);return buf.duration})}catch{$('msg').textContent='No se pudo leer '+f.name}}e.target.value=''};
-$('mf').onchange=e=>{const f=[...e.target.files],free=20-tracks.length;f.slice(0,free).forEach(x=>tracks.push({n:x.name.replace(/\.[^.]+$/,''),u:URL.createObjectURL(x)}));$('msg').textContent=f.length>free?'La lista admite 20. Quita una para agregar otra.':'';e.target.value='';render()};
+$('mf').onchange=e=>{for(const f of e.target.files)tracks.push({n:f.name.replace(/\.[^.]+$/,''),u:URL.createObjectURL(f)});e.target.value='';render()};
+const audioFolder='https://api.github.com/repos/profesorsamuel/ejerciciosamuel/contents/dj/audio';
+let lastCheck=0,checking=false;
+async function refreshFolder(force=false){
+  if(checking||(!force&&Date.now()-lastCheck<600000))return;
+  checking=true;
+  $('refresh').disabled=true;
+  $('msg').textContent='Buscando canciones nuevas…';
+  try{
+    const response=await fetch(audioFolder+'?ref=main&t='+Date.now(),{cache:'no-store',headers:{Accept:'application/vnd.github+json'}});
+    if(!response.ok)throw Error('HTTP '+response.status);
+    const files=await response.json();
+    if(!Array.isArray(files))throw Error('Respuesta inesperada');
+    const known=new Set(tracks.filter(t=>t.u.startsWith('audio/')).map(t=>decodeURIComponent(t.u.slice(6))));
+    let added=0;
+    for(const file of files){
+      if(file.type!=='file'||!(/\.mp3$/i).test(file.name)||known.has(file.name))continue;
+      tracks.push({n:file.name.replace(/\.mp3$/i,''),u:'audio/'+encodeURIComponent(file.name)});
+      known.add(file.name);added++;
+    }
+    lastCheck=Date.now();
+    if(added)render();
+    $('msg').textContent=added?added+' canción'+(added===1?' nueva agregada':'es nuevas agregadas'):'Carpeta actualizada';
+  }catch(error){
+    $('msg').textContent='No se pudo consultar la carpeta. Pulsa «Actualizar carpeta» para reintentar.';
+  }finally{checking=false;$('refresh').disabled=false}
+}
+$('refresh').onclick=()=>refreshFolder(true);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshFolder()});
+window.addEventListener('focus',()=>refreshFolder());
 addEventListener('keydown',e=>{if(/INPUT|SELECT|BUTTON/.test(e.target.tagName)||e.repeat)return;const k=e.key.toLowerCase();if(k=='q')A.el.querySelector('.play').click();else if(k=='p')B.el.querySelector('.play').click();else if(+k&&pads[k-1])hit(pads[k-1])});
-A.load(tracks[0]);B.load(tracks[1]);render();
+A.load(tracks[0]);B.load(tracks[1]);render();refreshFolder();
 </script></body></html>
