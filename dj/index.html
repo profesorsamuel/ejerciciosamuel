@@ -43,7 +43,8 @@ button,.file{touch-action:manipulation;-webkit-user-select:none;user-select:none
 <section id="A"></section><section id="B"></section>
 <section class="wide mix"><div class="ends"><span>Plato A</span><span>Plato B</span></div>
 <input type="range" id="x" min="0" max="1" step=".005" value="0" aria-label="Mezclador entre plato A y plato B">
-<div class="row" style="justify-content:center"><button id="auto">Mezcla automática</button><select id="secs" aria-label="Duración de la mezcla"><option value="4">4 segundos</option><option value="8" selected>8 segundos</option><option value="15">15 segundos</option></select><label for="vol">General</label><input type="range" id="vol" min="0" max="1" step=".01" value=".9" style="max-width:220px;height:auto"></div></section>
+<div class="row" style="justify-content:center"><button id="auto">Mezcla automática</button><select id="secs" aria-label="Duración de la mezcla"><option value="4">4 segundos</option><option value="8" selected>8 segundos</option><option value="15">15 segundos</option></select><label for="vol">General</label><input type="range" id="vol" min="0" max="1" step=".01" value=".9" style="max-width:220px;height:auto"></div>
+<div class="row" style="justify-content:center"><button id="talk" type="button" aria-pressed="false">🎙️ Hablar: apagar música</button><label for="talkvol">Música al hablar: <output id="talkvalue">20 %</output></label><input type="range" id="talkvol" min="0" max="1" step=".01" value=".2" aria-label="Volumen de música al hablar" style="max-width:160px;height:auto"></div></section>
 <section><h2>Ponches y samples</h2><div class="pads" id="pads"></div>
 <div class="row"><label for="svol">Volumen</label><input type="range" id="svol" min="0" max="1.5" step=".01" value=".9"></div>
 <div class="row"><label><input type="checkbox" id="duck" checked> Bajar la música mientras suena un ponche</label></div>
@@ -53,7 +54,7 @@ button,.file{touch-action:manipulation;-webkit-user-select:none;user-select:none
 <script>
 const $=i=>document.getElementById(i);
 const tracks=[{n:'Himno Nacional de Panamá',u:'audio/himno.mp3'},{n:'Marcha de graduación (Aida)',u:'audio/marcha.mp3'},{n:'Felicidades Promoción 2026',u:'audio/felicidades.mp3'},{n:'Cincuenta y Tres Sueños',u:'audio/53-suenos-1.mp3'},{n:'Cincuenta y Tres Sueños (versión 2)',u:'audio/53-suenos-2.mp3'},{n:'El Jiral se gradúa',u:'audio/jiral-gradua-1.mp3'},{n:'El Jiral se gradúa (versión 2)',u:'audio/jiral-gradua-2.mp3'},{n:'Somos El Jiral',u:'audio/somos-el-jiral.mp3'},{n:'¡Lo logramos!',u:'audio/lo-logramos.mp3'},{n:'Ese es mi hijo',u:'audio/ese-es-mi-hijo.mp3'},{n:'Dale que Dale, El Jiral',u:'audio/Dale%20que%20Dale%2C%20El%20Jiral.mp3'},{n:'Qué xopá, promoción',u:'audio/Qu%C3%A9%20xop%C3%A1%2C%20promoci%C3%B3n.mp3'},{n:'¡Prenda la Plena!',u:'audio/%C2%A1Prenda%20la%20Plena%21.mp3'}];
-let C,bus,duck,mv,sv,master,noise,ducks=0,anim;
+let C,bus,duck,talkGain,mv,sv,master,noise,ducks=0,anim;
 const bands=[['Bajos','lowshelf',200],['Medios','peaking',1000],['Agudos','highshelf',4000]];
 const fm=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
 function deck(id){const el=$(id),au=new Audio(),d={au,el,vals:[0,0,0],kill:[0,0,0],eq:null,t:null};
@@ -84,8 +85,8 @@ if(C){C.resume();return}
 C=new(window.AudioContext||window.webkitAudioContext)();C.resume();
 const wake=()=>{if(C.state!=='running'&&decks.some(d=>!d.au.paused))C.resume().catch(()=>{})};C.onstatechange=wake;document.addEventListener('visibilitychange',wake);
 const G=v=>{const g=C.createGain();g.gain.value=v;return g};
-duck=G(1);mv=G(+$('vol').value);sv=G(+$('svol').value);master=C.createDynamicsCompressor();
-duck.connect(master);sv.connect(master);master.connect(mv);mv.connect(C.destination);
+duck=G(1);talkGain=G($('talk').getAttribute('aria-pressed')==='true'?+$('talkvol').value:1);mv=G(+$('vol').value);sv=G(+$('svol').value);master=C.createDynamicsCompressor();
+duck.connect(talkGain);talkGain.connect(master);sv.connect(master);master.connect(mv);mv.connect(C.destination);
 decks.forEach(d=>{d.eq=bands.map(b=>{const f=C.createBiquadFilter();f.type=b[1];f.frequency.value=b[2];f.Q.value=.8;return f});d.vg=G(d.level);d.xg=G(1);
 [C.createMediaElementSource(d.au),...d.eq,d.vg,d.xg,duck].reduce((a,b)=>(a.connect(b),b));d.apply()});cross();
 noise=C.createBuffer(1,C.sampleRate*3,C.sampleRate);const n=noise.getChannelData(0);for(let i=0;i<n.length;i++)n[i]=Math.random()*2-1}
@@ -100,6 +101,10 @@ if(decks.every(d=>d.au.paused)){clearTimeout(anim);const d=decks[side];$('x').va
 const out=decks[side].au.paused?1-side:side;if(decks[out].t===t&&!decks[out].au.paused){mix(out);return}
 const into=1-out;decks[into].au.pause();decks[into].load(t);mix(into)}
 $('vol').oninput=e=>{if(C)mv.gain.value=+e.target.value};$('svol').oninput=e=>{if(C)sv.gain.value=+e.target.value};
+function updateTalk(){const active=$('talk').getAttribute('aria-pressed')==='true';$('talk').textContent=active?'🎙️ Hablando: volver a música':'🎙️ Hablar: bajar música';$('talk').classList.toggle('on',active);if(C)talkGain.gain.setTargetAtTime(active?+$('talkvol').value:1,C.currentTime,.08)}
+$('talk').onclick=()=>{$('talk').setAttribute('aria-pressed',String($('talk').getAttribute('aria-pressed')!=='true'));updateTalk()};
+$('talkvol').oninput=()=>{$('talkvalue').textContent=Math.round(+$('talkvol').value*100)+' %';if(C&&$('talk').getAttribute('aria-pressed')==='true')talkGain.gain.setTargetAtTime(+$('talkvol').value,C.currentTime,.04)};
+updateTalk();
 function render(){$('count').textContent=tracks.length+' canciones';$('list').textContent='';
 tracks.forEach((t,i)=>{const li=document.createElement('li'),n=document.createElement('button');n.className='song'+(A.t===t?' inA':'')+(B.t===t?' inB':'');n.textContent='▶ '+(i+1)+'. '+t.n;n.onclick=()=>pick(t);li.append(n);
 const add=(s,l,f)=>{const b=document.createElement('button');b.textContent=s;b.ariaLabel=l;b.onclick=f;li.append(b)};
@@ -117,7 +122,12 @@ const fx=[
 ['Redoble',t=>{for(let i=0;i<36;i++)hiss(t+i*.045,.05,.15+i/90,'bandpass',1800);hiss(t+1.65,1,.7,'highpass',4000);return 2.6}],
 ['Bombazo',t=>{tone('sine',160,28,t,1.3,1);hiss(t,.6,.5,'lowpass',600,60);return 1.3}],
 ['Scratch',t=>{[[500,3500],[3500,400],[600,4000],[4000,300]].forEach(([a,b],i)=>hiss(t+i*.12,.11,1,'bandpass',a,b));return .5}],
-['Platillo',t=>{hiss(t,1.8,.6,'highpass',5000);return 1.8}]];
+['Platillo',t=>{hiss(t,1.8,.6,'highpass',5000);return 1.8}],
+['🔔 Campana: siguiente estudiante',t=>{[0,.35,.7].forEach((d,i)=>{tone('sine',880,870,t+d,.65,.42);tone('sine',1320,1300,t+d,.45,.16)});return 1.4}],
+['🎺 Fanfarria de entrada',t=>{[[0,392],[.24,523],[.48,659],[.75,784]].forEach(([d,f],i)=>{[f,f*1.25,f*1.5].forEach(p=>tone('sawtooth',p,p*.995,t+d,i===3?.95:.22,.075))});return 1.75}],
+['🥁 Llamada al escenario',t=>{for(let i=0;i<7;i++){hiss(t+i*.17,.09,.17+i*.025,'bandpass',1100);tone('sine',150,65,t+i*.17,.13,.25)}tone('sine',220,65,t+1.22,.45,.55);return 1.7}],
+['👏 Aplauso corto',t=>{for(let i=0;i<65;i++)hiss(t+Math.random()*.95,.035,.17,'bandpass',1000+Math.random()*1700);return 1.05}],
+['✨ Logro El Jiral',t=>{[[0,523],[.16,659],[.32,784],[.52,1047]].forEach(([d,f])=>{tone('triangle',f,f,t+d,.45,.35);tone('sine',f*1.5,f*1.5,t+d,.4,.14)});return 1.1}]];
 function hit(play){init();const len=play(C.currentTime+.02);if($('duck').checked){ducks++;duck.gain.setTargetAtTime(.3,C.currentTime,.05);setTimeout(()=>{if(!--ducks)duck.gain.setTargetAtTime(1,C.currentTime,.2)},len*1000)}}
 const pads=[];
 function pad(n,play){pads.push(play);const b=document.createElement('button');b.textContent=n;b.onclick=()=>hit(play);$('pads').append(b)}
