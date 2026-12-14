@@ -37,7 +37,8 @@ li .cA{background:#0a4a9e;border-color:#0a4a9e;color:#fff}li .cB{background:#c01
 #A{border-top:6px solid #0a4a9e}#B{border-top:6px solid #c0102f}
 button,.file{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;min-height:44px;min-width:44px}
 .eq input,#x{touch-action:none}
-@media(max-width:520px){main{padding:8px;gap:8px}section{padding:10px}li{flex-wrap:wrap}li .song{flex-basis:100%}li button:not(.song){flex:1}.pads{gap:6px}.mix .row{margin-top:4px}}
+@media(max-width:700px){main{display:block;padding:10px;max-width:560px}main>section,main>h1{margin-bottom:10px}section{padding:12px}.mix{position:relative;bottom:auto;box-shadow:none}#list li{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}#list li .song{grid-column:1/-1;width:100%;min-width:0;min-height:48px;overflow-wrap:normal;word-break:normal;line-height:1.35;font-size:15px}#list li button:not(.song){width:100%;min-width:0;min-height:44px;padding:8px;font-size:16px}.pads{gap:6px}.mix .row{margin-top:6px}.deck{gap:10px}.disc{width:76px;height:76px}}
+@media(max-width:360px){main{padding:7px}section{padding:10px}.pads{grid-template-columns:repeat(2,minmax(0,1fr))}.row{gap:6px}button,select,.file{padding:8px}}
 </style></head><body><main><h1>Consola DJ</h1>
 <section id="A"></section><section id="B"></section>
 <section class="wide mix"><div class="ends"><span>Plato A</span><span>Plato B</span></div>
