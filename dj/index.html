@@ -1,7 +1,7 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Consola DJ</title>
-<meta name="claude:search" content="Consola de DJ para poner música con dos platos con mezclador, lista de hasta 10 canciones, ecualizador de bajos, medios y agudos, y botones de efectos o ponches que suenan encima de la música. Incluye un reproductor con plato giratorio.">
+<meta name="claude:search" content="Consola de DJ para poner música con dos platos con mezclador, lista de hasta 20 canciones, ecualizador de bajos, medios y agudos, y botones de efectos o ponches que suenan encima de la música. Incluye un reproductor con plato giratorio.">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#e6e9f0;--panel:#fff;--ink:#141c33;--mute:#59627a;--line:#c9cfdd;--red:#d21034;--blue:#0a4a9e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -52,7 +52,7 @@ button,.file{touch-action:manipulation;-webkit-user-select:none;user-select:none
 </main>
 <script>
 const $=i=>document.getElementById(i);
-const tracks=[{n:'Himno Nacional de Panamá',u:'audio/himno.mp3'},{n:'Marcha de graduación (Aida)',u:'audio/marcha.mp3'},{n:'Felicidades Promoción 2026',u:'audio/felicidades.mp3'},{n:'Cincuenta y Tres Sueños',u:'audio/53-suenos-1.mp3'},{n:'Cincuenta y Tres Sueños (versión 2)',u:'audio/53-suenos-2.mp3'},{n:'El Jiral se gradúa',u:'audio/jiral-gradua-1.mp3'},{n:'El Jiral se gradúa (versión 2)',u:'audio/jiral-gradua-2.mp3'},{n:'Somos El Jiral',u:'audio/somos-el-jiral.mp3'},{n:'¡Lo logramos!',u:'audio/lo-logramos.mp3'},{n:'Ese es mi hijo',u:'audio/ese-es-mi-hijo.mp3'}];
+const tracks=[{n:'Himno Nacional de Panamá',u:'audio/himno.mp3'},{n:'Marcha de graduación (Aida)',u:'audio/marcha.mp3'},{n:'Felicidades Promoción 2026',u:'audio/felicidades.mp3'},{n:'Cincuenta y Tres Sueños',u:'audio/53-suenos-1.mp3'},{n:'Cincuenta y Tres Sueños (versión 2)',u:'audio/53-suenos-2.mp3'},{n:'El Jiral se gradúa',u:'audio/jiral-gradua-1.mp3'},{n:'El Jiral se gradúa (versión 2)',u:'audio/jiral-gradua-2.mp3'},{n:'Somos El Jiral',u:'audio/somos-el-jiral.mp3'},{n:'¡Lo logramos!',u:'audio/lo-logramos.mp3'},{n:'Ese es mi hijo',u:'audio/ese-es-mi-hijo.mp3'},{n:'Dale que Dale, El Jiral',u:'audio/Dale%20que%20Dale%2C%20El%20Jiral.mp3'},{n:'Qué xopá, promoción',u:'audio/Qu%C3%A9%20xop%C3%A1%2C%20promoci%C3%B3n.mp3'},{n:'¡Prenda la Plena!',u:'audio/%C2%A1Prenda%20la%20Plena%21.mp3'}];
 let C,bus,duck,mv,sv,master,noise,ducks=0,anim;
 const bands=[['Bajos','lowshelf',200],['Medios','peaking',1000],['Agudos','highshelf',4000]];
 const fm=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
@@ -100,7 +100,7 @@ if(decks.every(d=>d.au.paused)){clearTimeout(anim);const d=decks[side];$('x').va
 const out=decks[side].au.paused?1-side:side;if(decks[out].t===t&&!decks[out].au.paused){mix(out);return}
 const into=1-out;decks[into].au.pause();decks[into].load(t);mix(into)}
 $('vol').oninput=e=>{if(C)mv.gain.value=+e.target.value};$('svol').oninput=e=>{if(C)sv.gain.value=+e.target.value};
-function render(){$('count').textContent=tracks.length+' de 10';$('list').textContent='';
+function render(){$('count').textContent=tracks.length+' de 20';$('list').textContent='';
 tracks.forEach((t,i)=>{const li=document.createElement('li'),n=document.createElement('button');n.className='song'+(A.t===t?' inA':'')+(B.t===t?' inB':'');n.textContent='▶ '+(i+1)+'. '+t.n;n.onclick=()=>pick(t);li.append(n);
 const add=(s,l,f)=>{const b=document.createElement('button');b.textContent=s;b.ariaLabel=l;b.onclick=f;li.append(b)};
 decks.forEach((d,j)=>{const id='AB'[j];add(id,'Cargar en plato '+id,()=>{if(!d.au.paused){$('msg').textContent='Pausa el plato '+id+' antes de cambiar su canción.';return}$('msg').textContent='';d.load(t)});if(d.t===t)li.lastChild.className='c'+id});
@@ -123,7 +123,7 @@ const pads=[];
 function pad(n,play){pads.push(play);const b=document.createElement('button');b.textContent=n;b.onclick=()=>hit(play);$('pads').append(b)}
 fx.forEach(f=>pad(...f));
 $('sf').onchange=async e=>{init();for(const f of [...e.target.files]){try{const buf=await C.decodeAudioData(await f.arrayBuffer());pad(f.name.replace(/\.[^.]+$/,''),t=>{const s=C.createBufferSource();s.buffer=buf;s.connect(sv);s.start(t);return buf.duration})}catch{$('msg').textContent='No se pudo leer '+f.name}}e.target.value=''};
-$('mf').onchange=e=>{const f=[...e.target.files],free=10-tracks.length;f.slice(0,free).forEach(x=>tracks.push({n:x.name.replace(/\.[^.]+$/,''),u:URL.createObjectURL(x)}));$('msg').textContent=f.length>free?'La lista admite 10. Quita una para agregar otra.':'';e.target.value='';render()};
+$('mf').onchange=e=>{const f=[...e.target.files],free=20-tracks.length;f.slice(0,free).forEach(x=>tracks.push({n:x.name.replace(/\.[^.]+$/,''),u:URL.createObjectURL(x)}));$('msg').textContent=f.length>free?'La lista admite 20. Quita una para agregar otra.':'';e.target.value='';render()};
 addEventListener('keydown',e=>{if(/INPUT|SELECT|BUTTON/.test(e.target.tagName)||e.repeat)return;const k=e.key.toLowerCase();if(k=='q')A.el.querySelector('.play').click();else if(k=='p')B.el.querySelector('.play').click();else if(+k&&pads[k-1])hit(pads[k-1])});
 A.load(tracks[0]);B.load(tracks[1]);render();
 </script></body></html>
